@@ -26,7 +26,9 @@ data class UIMessage(
         .toLocalDateTime(TimeZone.currentSystemDefault()),
     val modelId: Uuid? = null,
     val usage: TokenUsage? = null,
-    val translation: String? = null
+    val translation: String? = null,
+    val isAgentThought: Boolean = false,
+    val agentRole: String? = null
 ) {
     private fun appendChunk(chunk: MessageChunk): UIMessage {
         val choice = chunk.choices.getOrNull(0)

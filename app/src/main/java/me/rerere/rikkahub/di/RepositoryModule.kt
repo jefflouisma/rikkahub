@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.di
 
+import me.rerere.rikkahub.data.repository.AgentSessionRepository
 import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.repository.GenMediaRepository
 import me.rerere.rikkahub.data.repository.MemoryRepository
@@ -16,5 +17,9 @@ val repositoryModule = module {
 
     single {
         GenMediaRepository(get())
+    }
+
+    single {
+        AgentSessionRepository(get())
     }
 }

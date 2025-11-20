@@ -147,6 +147,8 @@ fun ChatInput(
     mcpManager: McpManager,
     enableSearch: Boolean,
     onToggleSearch: (Boolean) -> Unit,
+    enableDeepMode: Boolean,
+    onToggleDeepMode: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onUpdateChatModel: (Model) -> Unit,
     onUpdateAssistant: (Assistant) -> Unit,
@@ -267,6 +269,12 @@ fun ChatInput(
                             onlyIcon = true,
                         )
                     }
+
+                    // Deep Mode
+                    DeepModeButton(
+                        enabled = enableDeepMode,
+                        onToggle = onToggleDeepMode
+                    )
 
                     // MCP
                     if (settings.mcpServers.isNotEmpty()) {
@@ -1165,6 +1173,27 @@ fun FilePickButton(onAddFiles: (List<UIMessagePart.Document>) -> Unit = {}) {
     }
 }
 
+
+@Composable
+private fun DeepModeButton(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit
+) {
+    val toaster = LocalToaster.current
+    val enabledMsg = "Deep Mode Enabled"
+    val disabledMsg = "Deep Mode Disabled"
+
+    IconButton(onClick = {
+        onToggle(!enabled)
+        toaster.show(if (!enabled) enabledMsg else disabledMsg)
+    }) {
+        Icon(
+            imageVector = Lucide.Sparkles,
+            contentDescription = "Deep Mode",
+            tint = if (enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current
+        )
+    }
+}
 
 @Composable
 private fun BigIconTextButton(

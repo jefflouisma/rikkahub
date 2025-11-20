@@ -64,6 +64,10 @@ val dataSourceModule = module {
         get<AppDatabase>().genMediaDao()
     }
 
+    single {
+        get<AppDatabase>().agentSessionDao()
+    }
+
     single { McpManager(settingsStore = get(), appScope = get()) }
 
     single {
