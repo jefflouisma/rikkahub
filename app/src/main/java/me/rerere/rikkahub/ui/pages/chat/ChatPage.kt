@@ -62,10 +62,13 @@ import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
 import me.rerere.rikkahub.data.datastore.getCurrentChatModel
 import me.rerere.rikkahub.data.model.Conversation
+import me.rerere.rikkahub.domain.agent.AgentState
 import me.rerere.rikkahub.ui.components.ai.ChatInput
+import me.rerere.rikkahub.ui.components.ai.ReasoningTrace
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.hooks.ChatInputState
+import me.rerere.rikkahub.ui.pages.chat.DeepModeVM
 import me.rerere.rikkahub.ui.hooks.EditStateContent
 import me.rerere.rikkahub.ui.hooks.rememberChatInputState
 import me.rerere.rikkahub.ui.hooks.useEditState
@@ -84,6 +87,10 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>) {
             parametersOf(id.toString())
         }
     )
+    val deepModeVM: DeepModeVM = koinViewModel()
+    val deepModeState by deepModeVM.state.collectAsStateWithLifecycle()
+    var enableDeepMode by rememberSaveable { mutableStateOf(false) }
+
     val navController = LocalNavController.current
     val toaster = LocalToaster.current
     val context = LocalContext.current
@@ -178,7 +185,12 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>) {
                     chatListState = chatListState,
                     enableWebSearch = enableWebSearch,
                     currentChatModel = currentChatModel,
-                    bigScreen = true
+                    bigScreen = true,
+                    deepModeState = deepModeState,
+                    enableDeepMode = enableDeepMode,
+                    onToggleDeepMode = { enableDeepMode = it },
+                    onStartDeepMode = { text -> deepModeVM.startDeepMode(id.toString(), text) },
+                    onStopDeepMode = { deepModeVM.stop() }
                 )
             }
         }
@@ -206,7 +218,12 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>) {
                     chatListState = chatListState,
                     enableWebSearch = enableWebSearch,
                     currentChatModel = currentChatModel,
-                    bigScreen = false
+                    bigScreen = false,
+                    deepModeState = deepModeState,
+                    enableDeepMode = enableDeepMode,
+                    onToggleDeepMode = { enableDeepMode = it },
+                    onStartDeepMode = { text -> deepModeVM.startDeepMode(id.toString(), text) },
+                    onStopDeepMode = { deepModeVM.stop() }
                 )
             }
             BackHandler(drawerState.isOpen) {
@@ -229,6 +246,11 @@ private fun ChatPageContent(
     chatListState: LazyListState,
     enableWebSearch: Boolean,
     currentChatModel: Model?,
+    deepModeState: AgentState,
+    enableDeepMode: Boolean,
+    onToggleDeepMode: (Boolean) -> Unit,
+    onStartDeepMode: (String) -> Unit,
+    onStopDeepMode: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
@@ -263,37 +285,57 @@ private fun ChatPageContent(
                 )
             },
             bottomBar = {
-                ChatInput(
-                    state = inputState,
-                    settings = setting,
-                    conversation = conversation,
-                    mcpManager = vm.mcpManager,
-                    onCancelClick = {
-                        loadingJob?.cancel()
-                    },
-                    enableSearch = enableWebSearch,
-                    onToggleSearch = {
-                        vm.updateSettings(setting.copy(enableWebSearch = !enableWebSearch))
-                    },
-                    onSendClick = {
-                        if (currentChatModel == null) {
-                            toaster.show("请先选择模型", type = ToastType.Error)
-                            return@ChatInput
-                        }
-                        if (inputState.isEditing()) {
-                            vm.handleMessageEdit(
-                                parts = inputState.getContents(),
-                                messageId = inputState.editingMessage!!,
-                            )
-                        } else {
-                            vm.handleMessageSend(inputState.getContents())
-                            scope.launch {
-                                chatListState.requestScrollToItem(conversation.currentMessages.size + 5)
+                Column {
+                    ReasoningTrace(
+                        state = deepModeState,
+                        onStop = onStopDeepMode
+                    )
+                    ChatInput(
+                        state = inputState,
+                        settings = setting,
+                        conversation = conversation,
+                        mcpManager = vm.mcpManager,
+                        onCancelClick = {
+                            loadingJob?.cancel()
+                        },
+                        enableSearch = enableWebSearch,
+                        onToggleSearch = {
+                            vm.updateSettings(setting.copy(enableWebSearch = !enableWebSearch))
+                        },
+                        enableDeepMode = enableDeepMode,
+                        onToggleDeepMode = onToggleDeepMode,
+                        onSendClick = {
+                            if (currentChatModel == null) {
+                                toaster.show("请先选择模型", type = ToastType.Error)
+                                return@ChatInput
                             }
-                        }
-                        inputState.clearInput()
-                    },
-                    onLongSendClick = {
+                            if (inputState.isEditing()) {
+                                vm.handleMessageEdit(
+                                    parts = inputState.getContents(),
+                                    messageId = inputState.editingMessage!!,
+                                )
+                            } else {
+                                if (enableDeepMode) {
+                                    val text = inputState.getContents()
+                                        .filterIsInstance<UIMessagePart.Text>()
+                                        .joinToString("\n") { it.text }
+                                    if (text.isNotBlank()) {
+                                        vm.handleMessageSend(inputState.getContents(), answer = false)
+                                        onStartDeepMode(text)
+                                        scope.launch {
+                                            chatListState.requestScrollToItem(conversation.currentMessages.size + 5)
+                                        }
+                                    }
+                                } else {
+                                    vm.handleMessageSend(inputState.getContents())
+                                    scope.launch {
+                                        chatListState.requestScrollToItem(conversation.currentMessages.size + 5)
+                                    }
+                                }
+                            }
+                            inputState.clearInput()
+                        },
+                        onLongSendClick = {
                         if (inputState.isEditing()) {
                             vm.handleMessageEdit(
                                 parts = inputState.getContents(),
